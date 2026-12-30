@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 必勝猜拳機</title>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+<style>
+:root{font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;color:#f8fafc;background:#090d18}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}
+body{background:radial-gradient(ellipse at 50% 0%,#102d48 0%,#080d19 58%,#050914 100%)}
+.app{height:100dvh;width:100%;padding:14px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr);gap:14px}
+.panel{min-width:0;min-height:0;background:linear-gradient(145deg,#101d31ef,#0a1222f5);border:1px solid #1b7890;border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px #20d9ff12,0 0 24px #00c8ff12,inset 0 0 28px #0ea5e90a,0 12px 36px #0008;position:relative}
+.camera-panel{display:flex;flex-direction:column;padding:10px}
+.camera-panel:before,.result-panel:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#22d3ee08 1px,transparent 1px),linear-gradient(90deg,#22d3ee08 1px,transparent 1px);background-size:28px 28px;mask-image:linear-gradient(to bottom,black,transparent 75%)}
+.toolbar{position:relative;z-index:1;display:flex;align-items:center;gap:7px;flex-wrap:nowrap;white-space:nowrap;overflow-x:auto;padding:0 0 9px;scrollbar-width:thin;scrollbar-color:#1e7490 transparent}
+button{flex:0 0 auto;border:1px solid #3b8298;border-radius:7px;padding:8px 12px;font-size:12px;line-height:1.15;font-weight:750;white-space:nowrap;color:#e6fbff;cursor:pointer;box-shadow:0 0 12px #0ea5e918}
+#load-button{background:linear-gradient(135deg,#164e83,#075985)}
+#start-button{background:linear-gradient(135deg,#047857,#065f46)}
+#stop-button{background:linear-gradient(135deg,#334155,#1e293b)}
+button:disabled{opacity:.4;cursor:not-allowed}
+#folder-input{display:none}
+.camera-area{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#0c1c2d,#020610 75%);border:1px solid #16718c;border-radius:9px;overflow:hidden;box-shadow:inset 0 0 30px #06b6d41a,0 0 18px #0891b222}
+#webcam-container{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+#webcam-container canvas{display:block;width:100%;height:100%;object-fit:contain}
+.player-badge{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:#090d18cc;border:1px solid #22d3ee88;border-radius:999px;padding:6px 16px;font-size:14px;font-weight:700;color:#e0f2fe;backdrop-filter:blur(4px);z-index:2;white-space:nowrap}
+
+.result-panel{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;gap:14px}
+.game-title{font-size:clamp(18px,2.2vw,24px);font-weight:850;color:#38bdf8;letter-spacing:.08em;text-shadow:0 0 12px #0284c788;position:relative;z-index:1}
+.ai-move-box{width:clamp(120px,18vw,170px);height:clamp(120px,18vw,170px);border-radius:50%;background:radial-gradient(circle at 35% 30%,#1e3a5f,#091224);border:3px solid #22d3ee;box-shadow:0 0 28px #06b6d444,inset 0 0 20px #0ea5e933;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;z-index:1;transition:transform .15s ease,border-color .2s ease}
+.ai-move-box.win{border-color:#fb7185;box-shadow:0 0 36px #f43f5e66,inset 0 0 24px #e11d4844;transform:scale(1.06)}
+#ai-emoji{font-size:clamp(54px,8vw,78px);line-height:1}
+#ai-label{font-size:clamp(16px,2vw,20px);font-weight:800;margin-top:4px;color:#e0f2fe}
+
+#result-state{position:relative;z-index:1;font-size:clamp(20px,2.8vw,32px);font-weight:900;line-height:1.2;letter-spacing:.04em;text-shadow:0 0 14px #22d3ee35}
+#result-state.detected{color:#fb7185;text-shadow:0 0 18px #ef4444aa}
+#result-state.not-detected{color:#8bd5e8}
+#sub-state{position:relative;z-index:1;font-size:clamp(13px,1.4vw,15px);color:#94a3b8;min-height:1.4em}
+
+.scoreboard{position:relative;z-index:1;display:flex;gap:12px;width:100%;max-width:300px;margin-top:4px}
+.score-item{flex:1;background:#0f172a99;border:1px solid #1e3a5f;border-radius:10px;padding:10px 8px}
+.score-label{font-size:12px;color:#94a3b8;margin-bottom:4px}
+.score-val{font-size:22px;font-weight:900;color:#e2e8f0}
+.score-item.ai .score-val{color:#fb7185}
+
+@media(max-width:700px){html,body{height:auto;min-height:100%;overflow:auto}.app{height:auto;min-height:100dvh;display:flex;flex-direction:column;padding:8px;gap:8px}.camera-panel{height:58dvh;min-height:320px}.toolbar{gap:6px}button{padding:7px 9px;font-size:11px}.result-panel{min-height:36dvh;padding:16px}}
+</style>
+</head>
+<body>
+<main class="app">
+  <section class="panel camera-panel" id="camera-panel">
+    <div class="toolbar">
+      <button id="load-button" type="button">載入模型</button>
+      <button id="start-button" type="button" disabled>開始猜拳</button>
+      <button id="stop-button" type="button" disabled>停止</button>
+      <input id="folder-input" type="file" webkitdirectory directory multiple accept=".json,.bin">
+    </div>
+    <div class="camera-area">
+      <div id="webcam-container"></div>
+      <div class="player-badge" id="player-badge">你出的拳：等待中</div>
+    </div>
+  </section>
+
+  <section class="panel result-panel">
+    <div class="game-title">🤖 電腦必勝猜拳機</div>
+    <div class="ai-move-box" id="ai-move-box">
+      <div id="ai-emoji">❔</div>
+      <div id="ai-label">準備中</div>
+    </div>
+    <div id="result-state" class="not-detected">等待載入模型</div>
+    <div id="sub-state">請載入包含「剪刀、石頭、布」的 Teachable Machine 模型</div>
+    <div class="scoreboard">
+      <div class="score-item">
+        <div class="score-label">玩家勝場</div>
+        <div class="score-val" id="player-score">0</div>
+      </div>
+      <div class="score-item ai">
+        <div class="score-label">電腦勝場</div>
+        <div class="score-val" id="ai-score">0</div>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+let model=null,webcam=null,running=false,rafId=null,predicting=false;
+let aiScore=0,lastRoundMove=null;
+
+const $=id=>document.getElementById(id);
+const loadButton=$('load-button'),startButton=$('start-button'),stopButton=$('stop-button');
+const folderInput=$('folder-input'),webcamContainer=$('webcam-container');
+const playerBadge=$('player-badge'),aiMoveBox=$('ai-move-box');
+const aiEmoji=$('ai-emoji'),aiLabel=$('ai-label');
+const resultState=$('result-state'),subState=$('sub-state'),aiScoreEl=$('ai-score');
+
+const MOVE_META={
+  scissors:{name:'剪刀',emoji:'✌️',counter:'rock'},
+  rock:{name:'石頭',emoji:'✊',counter:'paper'},
+  paper:{name:'布',emoji:'🖐️',counter:'scissors'}
+};
+
+function parseMove(label){
+  const text=(label||'').toLowerCase();
+  if(text.includes('剪')||text.includes('scissors')||text.includes('scissor'))return 'scissors';
+  if(text.includes('石')||text.includes('拳')||text.includes('rock')||text.includes('stone'))return 'rock';
+  if(text.includes('布')||text.includes('paper')||text.includes('palm'))return 'paper';
+  return null;
+}
+
+loadButton.addEventListener('click',()=>folderInput.click());
+folderInput.addEventListener('change',async()=>{
+  const files=Array.from(folderInput.files||[]);
+  const findFile=name=>files.find(file=>file.name.toLowerCase()===name);
+  const modelFile=findFile('model.json'),metadataFile=findFile('metadata.json'),weightsFile=findFile('weights.bin');
+  if(!modelFile||!metadataFile||!weightsFile){
+    resultState.textContent='模型檔案不完整';
+    subState.textContent='需要包含 model.json、metadata.json 與 weights.bin';
+    folderInput.value='';
+    return;
+  }
+  loadButton.disabled=true;loadButton.textContent='載入中…';
+  await stopCamera();
+  try{
+    model=await tmImage.loadFromFiles(modelFile,weightsFile,metadataFile);
+    startButton.disabled=false;
+    resultState.textContent='模型已就緒';
+    resultState.className='not-detected';
+    subState.textContent='點擊「開始猜拳」並對鏡頭出拳！';
+    loadButton.textContent='重新載入模型';
+  }catch(error){
+    console.error(error);
+    model=null;startButton.disabled=true;
+    resultState.textContent='模型載入失敗';
+    loadButton.textContent='重新載入模型';
+  }finally{
+    loadButton.disabled=false;folderInput.value='';
+  }
+});
+
+startButton.addEventListener('click',async()=>{
+  if(!model||running)return;
+  try{
+    webcam=new tmImage.Webcam(640,480,true);
+    await webcam.setup();await webcam.play();
+    webcamContainer.replaceChildren(webcam.canvas);
+    running=true;startButton.disabled=true;stopButton.disabled=false;
+    lastRoundMove=null;
+    resultState.textContent='請出拳！';
+    resultState.className='not-detected';
+    subState.textContent='電腦正在鎖定你的手勢…';
+    loop();
+  }catch(error){
+    console.error(error);
+    resultState.textContent='無法啟動鏡頭';
+    await stopCamera();
+  }
+});
+
+stopButton.addEventListener('click',stopCamera);
+
+async function stopCamera(){
+  running=false;
+  if(rafId!==null)cancelAnimationFrame(rafId);
+  rafId=null;
+  if(webcam){try{await webcam.stop()}catch(error){}webcam=null;}
+  webcamContainer.replaceChildren();
+  startButton.disabled=!model;stopButton.disabled=true;
+  lastRoundMove=null;
+  aiMoveBox.classList.remove('win');
+  aiEmoji.textContent='❔';
+  aiLabel.textContent='準備中';
+  playerBadge.textContent='你出的拳：等待中';
+  if(model){resultState.textContent='已停止猜拳';resultState.className='not-detected';}
+}
+
+async function loop(){
+  if(!running)return;
+  webcam.update();
+  if(!predicting){
+    predicting=true;
+    try{await predict(webcam.canvas)}catch(error){console.error(error)}finally{predicting=false;}
+  }
+  if(running)rafId=requestAnimationFrame(loop);
+}
+
+async function predict(source){
+  const predictions=await model.predict(source);
+  if(!predictions||!predictions.length)return;
+  let best=predictions[0];
+  for(const p of predictions){if(p.probability>best.probability)best=p;}
+  const playerMove=parseMove(best.className);
+
+  if(playerMove&&best.probability>=0.75){
+    const pInfo=MOVE_META[playerMove];
+    const aiMoveKey=pInfo.counter;
+    const aInfo=MOVE_META[aiMoveKey];
+
+    playerBadge.textContent=`你出的拳：${pInfo.emoji} ${pInfo.name} (${Math.round(best.probability*100)}%)`;
+    aiEmoji.textContent=aInfo.emoji;
+    aiLabel.textContent=`電腦出：${aInfo.name}`;
+    aiMoveBox.classList.add('win');
+    resultState.textContent='電腦贏了！';
+    resultState.className='detected';
+    subState.textContent=`${aInfo.name}剋${pInfo.name}，你贏不了我的 😎`;
+
+    if(lastRoundMove!==playerMove){
+      aiScore++;
+      aiScoreEl.textContent=aiScore;
+      lastRoundMove=playerMove;
+    }
+  }else if(best.probability<0.55){
+    lastRoundMove=null;
+    aiMoveBox.classList.remove('win');
+    aiEmoji.textContent='❔';
+    aiLabel.textContent='等待出拳';
+    playerBadge.textContent='你出的拳：辨識中…';
+    resultState.textContent='請出剪刀、石頭或布';
+    resultState.className='not-detected';
+    subState.textContent='將手勢保持在鏡頭中央';
+  }
+}
+</script>
+</body>
+</html>
